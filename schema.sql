@@ -146,3 +146,39 @@ DROP POLICY IF EXISTS "Inserción pública de citas" ON appointments;
 DROP POLICY IF EXISTS "Lectura pública de citas" ON appointments;
 DROP POLICY IF EXISTS "Actualización pública de citas" ON appointments;
 DROP POLICY IF EXISTS "Acceso completo órdenes" ON work_orders;
+
+
+-- One transaction owns the reservation and the trusted service prices.
+CREATE OR REPLACE FUNCTION book_reception(
+  p_service uuid, p_tracking text, p_brand text, p_model text, p_year integer,
+  p_plate text, p_name text, p_phone text, p_email text, p_symptom text,
+  p_date date, p_time time
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
+DECLARE
+  selected service_catalog%ROWTYPE;
+  client_key uuid;
+  vehicle_key uuid;
+  appointment_key uuid;
+BEGIN
+  SELECT * INTO selected FROM service_catalog WHERE id = p_service AND active FOR SHARE;
+  IF NOT FOUND OR p_date < (now() AT TIME ZONE 'Europe/Madrid')::date
+    OR extract(isodow from p_date) = 7
+    OR p_time NOT IN ('08:30','09:30','10:30','11:30','12:30','15:00','16:00','17:00','18:00')
+    OR (extract(isodow from p_date) = 6 AND p_time NOT IN ('08:30','09:30','10:30','11:30'))
+    OR (p_date = (now() AT TIME ZONE 'Europe/Madrid')::date AND p_time <= (now() AT TIME ZONE 'Europe/Madrid')::time)
+  THEN RAISE EXCEPTION 'Service or reception slot unavailable' USING ERRCODE = '22023'; END IF;
+
+  INSERT INTO clients (name, phone, email) VALUES (p_name, p_phone, p_email) RETURNING id INTO client_key;
+  INSERT INTO vehicles (client_id, plate, brand, model, year)
+    VALUES (client_key, p_plate, p_brand, p_model, p_year) RETURNING id INTO vehicle_key;
+  INSERT INTO appointments (client_id, vehicle_id, service_id, tracking_id, symptom_description,
+    estimated_price_min, estimated_price_max, appointment_date, appointment_time)
+    VALUES (client_key, vehicle_key, selected.id, p_tracking, p_symptom, selected.price_min,
+      selected.price_max, p_date, p_time) RETURNING id INTO appointment_key;
+  RETURN jsonb_build_object('id', appointment_key, 'name', selected.name, 'category', selected.category,
+    'price_min', selected.price_min, 'price_max', selected.price_max);
+END;
+$$;
+REVOKE ALL ON FUNCTION book_reception(uuid,text,text,text,integer,text,text,text,text,text,date,time) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION book_reception(uuid,text,text,text,integer,text,text,text,text,text,date,time) TO service_role;
