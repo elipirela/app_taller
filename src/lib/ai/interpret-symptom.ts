@@ -53,7 +53,7 @@ DESCRIPCIÓN DEL SÍNTOMA DEL CLIENTE:
 `;
 
   try {
-    const modelName = process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
+    const modelName = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
     const { object } = await generateObject({
       model: openrouter(modelName),
       schema: z.object({

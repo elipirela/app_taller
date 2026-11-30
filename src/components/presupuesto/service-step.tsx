@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Wrench,
   Sparkles,
@@ -36,6 +36,7 @@ export function ServiceStep({
   const [activeTab, setActiveTab] = useState<"catalog" | "ai">("catalog");
   const [services, setServices] = useState<ServiceCatalogItem[]>([]);
   const [loadingServices, setLoadingServices] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Todos");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedService, setSelectedService] = useState<ServiceCatalogItem | null>(
@@ -58,28 +59,35 @@ export function ServiceStep({
   const [aiError, setAiError] = useState("");
 
   // Load catalog on mount
-  useEffect(() => {
-    async function loadCatalog() {
-      try {
-        const res = await fetch("/api/services");
-        const json = await res.json();
-        if (json.services) {
-          setServices(json.services);
-          if (initialService) {
-            const found = json.services.find(
-              (s: ServiceCatalogItem) => s.id === initialService.serviceId
-            );
-            if (found) setSelectedService(found);
-          }
-        }
-      } catch (err) {
-        console.error("Error cargando catálogo:", err);
-      } finally {
-        setLoadingServices(false);
+  const loadCatalog = useCallback(async () => {
+    setLoadingServices(true);
+    setCatalogError("");
+    try {
+      const res = await fetch("/api/services");
+      if (!res.ok) {
+        throw new Error("No se pudo cargar el catálogo de servicios.");
       }
+      const json = await res.json();
+      if (json.services) {
+        setServices(json.services);
+        if (initialService) {
+          const found = json.services.find(
+            (s: ServiceCatalogItem) => s.id === initialService.serviceId
+          );
+          if (found) setSelectedService(found);
+        }
+      }
+    } catch (err) {
+      console.error("Error cargando catálogo:", err);
+      setCatalogError("No pudimos cargar los servicios en este momento. Comprueba tu conexión e inténtalo de nuevo.");
+    } finally {
+      setLoadingServices(false);
     }
-    loadCatalog();
   }, [initialService]);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
 
   const categories = [
     "Todos",
@@ -264,6 +272,18 @@ export function ServiceStep({
           {loadingServices ? (
             <div className="py-16 text-center text-slate-500 text-sm">
               Cargando catálogo de servicios...
+            </div>
+          ) : catalogError ? (
+            <div className="py-12 px-6 text-center bg-rose-500/10 border border-rose-500/20 rounded-2xl space-y-3">
+              <AlertTriangle className="w-7 h-7 text-rose-400 mx-auto" />
+              <p className="text-sm text-rose-300">{catalogError}</p>
+              <button
+                type="button"
+                onClick={loadCatalog}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold border border-slate-700 transition-colors"
+              >
+                Reintentar carga
+              </button>
             </div>
           ) : filteredServices.length === 0 ? (
             <div className="py-16 text-center text-slate-500 text-sm">
