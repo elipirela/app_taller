@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "tsc -p tsconfig.test.json && node --test tests .test-dist/tests",
+    "test:sql": "bash scripts/test-sql.sh"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.142",

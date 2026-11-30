@@ -9,7 +9,7 @@
 
 * **Objetivo de Negocio:** Permitir que cualquier conductor obtenga una estimación económica realista de su reparación y agende su cita en taller de forma 100% digital, sin llamadas telefónicas ni esperas.
 * **Métrica de Éxito:** Flujo completable en **menos de 2 minutos** (Vehículo → Avería/IA → Presupuesto → Cita → Confirmación).
-* **Resultado:** Aplicación web moderna construida con Next.js 16 (App Router), Tailwind CSS, Supabase y Vercel AI SDK conectada a OpenRouter.
+* **Resultado:** Aplicación web moderna construida con Next.js 16 (App Router), Tailwind CSS, Supabase, Vercel para pruebas, y otro vps profesional para producción, AI SDK conectada a OpenRouter.
 
 ---
 
@@ -21,7 +21,7 @@
 | **Diseño & UI** | **Tailwind CSS + Lucide Icons + Confetti** | Interfaz oscura profesional con diseño visual responsivo y feedback interactivo. |
 | **Base de Datos & Auth** | **Supabase (PostgreSQL 15)** | Base de datos relacional con Row Level Security (RLS) e índices de alto rendimiento. |
 | **Inteligencia Artificial** | **Vercel AI SDK + OpenRouter (`openai/gpt-4o-mini`)** | Mapeo determinista y análisis semántico de síntomas en lenguaje natural con JSON estructurado. |
-| **Validación de Datos** | **Zod v3** | Validación estricta tanto en cliente como en servidor para prevenir datos corruptos. |
+| **Validación de Datos** | **Zod v4** | Validación estricta compartida entre cliente y servidor (`VehicleSchema`, `ContactSchema`, `BookingRequestSchema`) para prevenir datos corruptos. |
 
 ---
 
@@ -91,13 +91,13 @@ flowchart TD
 
 ### 📅 Paso 4: Reserva de Cita y Bloqueo de Franja
 * **Selector de días hábiles:** Botones de acceso rápido para los próximos 8 días laborables (excluye domingos).
-* **Franjas horarias dinámicas:** Franjas de 60 minutos entre las 08:30 y las 18:30 h.
-* **Disponibilidad real:** Consulta las citas existentes en Supabase para tachar y deshabilitar horas ya reservadas.
+* **Franjas horarias dinámicas:** Franjas de recepción de 1 hora: 08:30, 09:30, 10:30, 11:30, 12:30, 15:00, 16:00, 17:00 y 18:00 h entre semana (y media jornada los sábados de 08:30 a 11:30 h), con validación estricta de formato ISO y bloqueo de fechas pasadas.
+* **Disponibilidad real y bloqueo atómico:** Consulta las citas existentes en Supabase para deshabilitar horas ya reservadas y protege la escritura mediante el RPC transaccional `book_reception` y el índice único `appointments_active_slot_unique` (`409 Conflict` ante duplicados).
 * **Datos de contacto:** Nombre completo, teléfono móvil (preparado para notificaciones de WhatsApp en el Outcome 2 y 3) y email opcional.
 
 ### 🏆 Paso 5: Confirmación y Tracking ID
 * Animación de celebración con **confeti interactivo**.
-* Generación de **Tracking ID único** con formato oficial (ej. `TL-26-8A3X`).
+* Generación de **Tracking ID único** con formato oficial `TL-YY-XXXXXXXXXXXX` (ej. `TL-26-ABCDEFGH2345`).
 * Botón de copiado con feedback visual.
 * Botón **"Guardar en WhatsApp"** que genera un mensaje preconfigurado con todos los detalles de la cita.
 * Resumen visual completo con datos del vehículo, fecha, hora y dirección del taller.
@@ -148,11 +148,11 @@ El esquema preparado en `schema.sql` da soporte completo al Outcome 1 y deja sen
 
 | Criterio de Aceptación (OUTCOMES.md) | Estado | Cómo se cumple |
 |---|---|---|
-| El cliente ingresa marca, modelo, año y avería o síntoma | ✅ **Cumplido** | Formulario Paso 1 y Paso 2 (con catálogo e IA). |
-| El sistema calcula rango de precio (mínimo - máximo) | ✅ **Cumplido** | Paso 3 muestra precios de `service_catalog`. |
-| El sistema bloquea franja horaria disponible y guarda cita | ✅ **Cumplido** | Paso 4 consulta franjas y guarda en tabla `appointments`. |
-| Se genera un código único de seguimiento (Tracking ID) | ✅ **Cumplido** | Formato `TL-26-XXXX` único, copiable y consultable en vivo. |
-| Métrica: Flujo en menos de 2 minutos | ✅ **Cumplido** | Flujo directo de 5 pasos sin recargas de página. |
+| El cliente ingresa marca, modelo, año y avería o síntoma | ✅ **Cumplido** | Formulario Paso 1 y Paso 2 (con catálogo, estado de error/reintento e IA). |
+| El sistema calcula rango de precio (mínimo - máximo) | ✅ **Cumplido** | Paso 3 muestra precios de `service_catalog` (10 servicios activos verificados en Supabase). |
+| El sistema bloquea franja horaria disponible y guarda cita | ✅ **Cumplido** | Paso 4 consulta `/api/slots` y guarda atómicamente vía `book_reception` (`409` en duplicados). |
+| Se genera un código único de seguimiento (Tracking ID) | ✅ **Cumplido** | Formato `TL-26-XXXXXXXXXXXX` único, copiable y consultable en vivo. |
+| Métrica: Flujo en menos de 2 minutos | ✅ **Cumplido** | Flujo directo de 5 pasos sin recargas de página; verificado con `npm test` (29 tests Node, incluidos franjas, reserva, tracking y estado del mecánico) y la prueba E2E local. |
 
 ---
 

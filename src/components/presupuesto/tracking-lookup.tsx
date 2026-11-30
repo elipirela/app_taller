@@ -63,14 +63,14 @@ export function TrackingLookup() {
             ¿Ya tienes cita? Consulta tu Tracking ID
           </h3>
           <p className="text-xs text-slate-400 mt-1">
-            Introduce el código (ej. TL-26-XXXX) para conocer el estado en vivo de tu vehículo.
+            Introduce el código (ej. TL-26-ABCDEFGH2345) para conocer el estado en vivo de tu vehículo.
           </p>
         </div>
 
         <form onSubmit={handleLookup} className="flex items-center gap-2 w-full sm:w-auto">
           <input
             type="text"
-            placeholder="TL-26-XXXX"
+            placeholder="TL-26-ABCDEFGH2345"
             value={trackingInput}
             onChange={(e) => setTrackingInput(e.target.value.toUpperCase())}
             className="w-full sm:w-44 bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-300 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
