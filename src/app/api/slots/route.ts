@@ -17,11 +17,31 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const dateStr = searchParams.get("date");
 
-  if (!dateStr) {
-    return NextResponse.json({ error: "Fecha requerida (date=YYYY-MM-DD)" }, { status: 400 });
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return NextResponse.json({ error: "Fecha inválida. Usa el formato YYYY-MM-DD." }, { status: 400 });
   }
 
+  const [year, month, day] = dateStr.split("-").map(Number);
   const selectedDate = new Date(dateStr + "T00:00:00");
+  if (
+    Number.isNaN(selectedDate.getTime()) ||
+    selectedDate.getFullYear() !== year ||
+    selectedDate.getMonth() + 1 !== month ||
+    selectedDate.getDate() !== day
+  ) {
+    return NextResponse.json({ error: "La fecha indicada no es válida." }, { status: 400 });
+  }
+
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (dateStr < todayStr) {
+    return NextResponse.json({
+      date: dateStr,
+      closed: true,
+      message: "No es posible agendar citas en fechas pasadas.",
+      slots: [],
+    });
+  }
   const dayOfWeek = selectedDate.getDay(); // 0 is Sunday, 6 is Saturday
 
   // Domingos cerrado

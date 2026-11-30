@@ -1,24 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
-import { runInThisContext } from "node:vm";
-import ts from "typescript";
-
-const route = new URL("../src/app/api/appointments/route.ts", import.meta.url);
-const requireRouteDependency = createRequire(route);
-const { outputText } = ts.transpileModule(readFileSync(route, "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-});
-const loadRoute = runInThisContext(`(function(exports, require, console) { ${outputText}\n})`, {
-  filename: route.pathname,
-});
+import { loadModule } from "./helpers/load-module.mjs";
 
 const trackingId = "TL-26-TEST";
 const payload = {
   vehicle: { brand: "SEAT", model: "León", year: 2020, plate: "1234 ABC" },
   service: {
-    serviceId: "service-id",
+    serviceId: "8dc751e5-6ca6-43a3-a471-aa33c61fa701",
     serviceName: "Cambio de aceite",
     category: "Mantenimiento",
     priceMin: 65,
@@ -32,35 +20,42 @@ const payload = {
   },
 };
 
-function requestBooking(appointmentResult) {
-  const exports = {};
+function requestBooking(appointmentResult, { useRealTracking = false, onInsert = () => {} } = {}) {
   const dependencies = {
     "@/lib/supabase/server": {
       getSupabaseServer: () => ({
-        from(table) {
-          if (table === "appointments") {
-            return { insert: () => ({ select: () => ({ single: async () => appointmentResult }) }) };
-          }
-          assert.ok(["clients", "vehicles", "service_catalog"].includes(table));
-          return {
-            select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: table } }) }) }),
-          };
+        async rpc(name, row) {
+          assert.equal(name, "book_reception");
+          onInsert({ tracking_id: row.p_tracking });
+          return appointmentResult;
         },
       }),
     },
-    "@/lib/utils": { generateTrackingId: () => trackingId },
-    "@/lib/store/appointments-store": { appointmentsStore: new Map() },
   };
-  loadRoute(exports, (name) => dependencies[name] ?? requireRouteDependency(name), {
-    warn() {},
-    error() {},
-  });
-  return exports.POST(new Request("http://localhost/api/appointments", {
+  // When real tracking is requested, leave "@/lib/tracking-id" unmocked so the
+  // helper transpiles and loads the real src/lib/tracking-id module.
+  if (!useRealTracking) {
+    dependencies["@/lib/tracking-id"] = { generateTrackingId: () => trackingId };
+  }
+  const { POST } = loadModule("src/app/api/appointments/route.ts", { dependencies });
+  return POST(new Request("http://localhost/api/appointments", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   }));
 }
+
+test("new bookings persist and return the same longer tracking code", async () => {
+  let stored;
+  const response = await requestBooking({ data: { id: "saved-id", name: "Cambio de aceite", category: "Mantenimiento", price_min: 65, price_max: 110 }, error: null }, {
+    useRealTracking: true,
+    onInsert: (row) => { stored = row.tracking_id; },
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.match(result.trackingId, /^TL-\d{2}-[A-HJ-NP-Z2-9]{12}$/);
+  assert.equal(result.trackingId, stored);
+});
 
 test("POST /api/appointments never confirms a rejected insert", async () => {
   const response = await requestBooking({ data: null, error: { code: "PGRST205" } });
@@ -80,7 +75,7 @@ test("POST /api/appointments reports an occupied reception slot without confirmi
 });
 
 test("POST /api/appointments confirms a persisted appointment with its real ID", async () => {
-  const response = await requestBooking({ data: { id: "saved-id" }, error: null });
+  const response = await requestBooking({ data: { id: "saved-id", name: "Cambio de aceite", category: "Mantenimiento", price_min: 65, price_max: 110 }, error: null });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     success: true,
@@ -88,7 +83,7 @@ test("POST /api/appointments confirms a persisted appointment with its real ID",
     appointmentId: "saved-id",
     dbSaved: true,
     summary: {
-      vehicle: "SEAT León (2020) - 1234 ABC",
+      vehicle: "SEAT León (2020) - 1234ABC",
       service: "Cambio de aceite",
       category: "Mantenimiento",
       priceMin: 65,

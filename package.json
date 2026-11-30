@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test tests",
+    "test": "tsc -p tsconfig.test.json && node --test tests .test-dist/tests",
     "test:sql": "bash scripts/test-sql.sh"
   },
   "dependencies": {
