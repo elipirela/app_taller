@@ -121,6 +121,19 @@ CREATE TABLE IF NOT EXISTS work_orders (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_work_orders_appointment ON work_orders (appointment_id);
 
 -- ============================================================
+-- Cuentas del personal del taller (solo service role)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS staff_users (
+  id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  login         TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('ADMIN', 'MECHANIC')),
+  active        BOOLEAN NOT NULL DEFAULT true,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_users_login ON staff_users (lower(login));
+
+-- ============================================================
 -- Políticas RLS (Row Level Security)
 -- ============================================================
 ALTER TABLE service_catalog ENABLE ROW LEVEL SECURITY;
@@ -128,6 +141,7 @@ ALTER TABLE clients          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE vehicles         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE appointments     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE work_orders      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE staff_users      ENABLE ROW LEVEL SECURITY;
 
 -- Catálogo: lectura pública
 DROP POLICY IF EXISTS "Lectura pública del catálogo" ON service_catalog;
