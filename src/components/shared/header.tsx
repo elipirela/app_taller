@@ -1,4 +1,4 @@
-"useclient";
+"use client";
 
 import React from "react";
 import Link from "next/link";
@@ -29,7 +29,7 @@ export function Header() {
           <div className="flex items-center gap-4 text-xs text-slate-300">
             <div className="hidden lg:flex items-center gap-2">
               <Clock className="w-4 h-4 text-amber-400" />
-              <span>Lun - Vie: 08:30 - 18:30</span>
+              <span>Lun - Vie: 08:30 - 18:30 | Sáb: 08:30 - 13:00</span>
             </div>
 
             <Link

@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { Wrench, ShieldCheck, ArrowLeft, LogOut } from "lucide-react";
+import { Wrench, ArrowLeft } from "lucide-react";
+import { MechanicLogoutButton } from "@/components/taller/logout-button";
 
 export default function TallerLayout({
   children,
@@ -28,8 +29,8 @@ export default function TallerLayout({
               </div>
             </div>
 
-            {/* Back to Client Web & Navigation */}
-            <div className="flex items-center gap-3">
+            {/* Back to Client Web & Logout */}
+            <div className="flex items-center gap-2.5">
               <Link
                 href="/"
                 className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs flex items-center gap-1.5 transition-colors border border-slate-700"
@@ -37,6 +38,7 @@ export default function TallerLayout({
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Web de Clientes</span>
               </Link>
+              <MechanicLogoutButton />
             </div>
           </div>
         </div>
