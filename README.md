@@ -2,6 +2,8 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+Configurá `NEXT_PUBLIC_SUPABASE_URL` con la URL HTTP(S) del proyecto y `SUPABASE_SERVICE_ROLE_KEY` solo del lado servidor, además de las variables de acceso del taller indicadas abajo. El arranque valida la configuración y muestra los nombres de las variables inválidas, nunca sus valores. La clave pública anónima no reemplaza la del servidor. Para comprobar persistencia usá un proyecto Supabase aislado con `schema.sql` y `seed.sql` aplicados.
+
 First, run the development server:
 
 ```bash
@@ -26,9 +28,13 @@ Configurá del lado servidor `MECHANIC_PIN` (exactamente cuatro dígitos, elegid
 
 Si falta la configuración, el inicio de sesión responde `503`. Las sesiones anteriores a este cambio dejan de funcionar: el personal debe volver a iniciar sesión. Las nuevas sesiones vencen a los siete días; rotar el PIN o el secreto invalida las sesiones activas.
 
+## Seguimiento de citas
+
+Las reservas nuevas usan un código `TL-AA-XXXXXXXXXXXX`. Los códigos anteriores siguen funcionando; la consulta pública solo muestra el código y el estado.
+
 ## Reservas de recepción
 
-La cita reserva una hora de recepción, no un bloque de reparación. El esquema admite una sola cita no cancelada por fecha y hora. Si el horario se ocupó entre la consulta y la reserva, `POST /api/appointments` responde `409` sin confirmar una cita. Una cancelación libera ese horario.
+La cita reserva una hora de recepción, no un bloque de reparación. El esquema admite una sola cita no cancelada por fecha y hora. Si el horario se ocupó entre la consulta y la reserva, `POST /api/appointments` responde `409` sin confirmar una cita. Una cancelación libera ese horario. El servidor obtiene el precio del servicio activo desde el catálogo y registra cliente, vehículo y cita en una sola transacción. Cada nueva reserva crea un registro de cliente y vehículo; no se reutilizan por teléfono ni matrícula sin verificar la titularidad. La función `book_reception` del esquema debe estar instalada en la base antes de desplegar la versión de la aplicación que la usa. No aplicar el esquema a producción sin una migración revisada y respaldo.
 
 Antes de aplicar el índice a una base existente, revisá si hay citas no canceladas con la misma fecha y hora: PostgreSQL rechazará la creación del índice si encuentra duplicados. No se eliminan ni corrigen citas automáticamente.
 
