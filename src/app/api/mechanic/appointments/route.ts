@@ -11,7 +11,7 @@ export async function GET() {
 
   const appointmentsList: StoredAppointment[] = [];
 
-  // 1. Intentar cargar desde Supabase
+  // 1. Cargar desde Supabase (única fuente de verdad)
   try {
     const supabase = getSupabaseServer();
     const { data, error } = await supabase
@@ -31,7 +31,8 @@ export async function GET() {
       `)
       .order("created_at", { ascending: false });
 
-    if (!error && data && data.length > 0) {
+    if (error) throw error;
+    if (data) {
       data.forEach((item: any) => {
         appointmentsList.push({
           id: item.id,
@@ -59,21 +60,25 @@ export async function GET() {
         });
       });
     }
-  } catch (err) {
-    console.warn("Aviso: No se pudo conectar a Supabase appointments, usando store local:", err);
+  } catch {
+    console.warn("Aviso: no se pudieron cargar las citas desde Supabase.");
+    return NextResponse.json({ error: "No se pudieron cargar las citas." }, { status: 503 });
   }
 
-  // 2. Fusionar con las citas del store en memoria
-  appointmentsStore.forEach((stored) => {
-    const exists = appointmentsList.some((a) => a.tracking_id === stored.tracking_id);
-    if (!exists) {
-      appointmentsList.push(stored);
-    }
-  });
+  const demoMode = process.env.ENABLE_DEMO_DATA === "true" && process.env.NODE_ENV !== "production";
+
+  // 2. Modo demo local: fusionar con el store en memoria (nunca en producción)
+  if (demoMode) {
+    appointmentsStore.forEach((stored) => {
+      if (!appointmentsList.some((a) => a.tracking_id === stored.tracking_id)) {
+        appointmentsList.push(stored);
+      }
+    });
+  }
 
   // 3. Si no hay citas aún, sembrar 4 vehículos activos con distintos estados
   // para que el mecánico pueda probar el flujo Kanban inmediatamente
-  if (appointmentsList.length === 0) {
+  if (demoMode && appointmentsList.length === 0) {
     const demoVehicles: StoredAppointment[] = [
       {
         id: "demo-1",

@@ -77,23 +77,35 @@ export async function PATCH(
       parsedFinalPrice = numericPrice;
     }
 
-    // Buscar en store local primero (cubre registros demo y caché reciente)
-    let appointmentItem = Array.from(appointmentsStore.values()).find(
-      (a) => a.id === id || a.tracking_id === id.toUpperCase()
-    );
-
-    // Actualizar en Supabase si el identificador es UUID o Tracking ID
+    const demoMode = process.env.ENABLE_DEMO_DATA === "true" && process.env.NODE_ENV !== "production";
     const isUuid = UUID_REGEX.test(id);
     const isTracking = /^[A-Z]{2}-\d{2}-/i.test(id);
-    if (isUuid || isTracking) {
+    let appointmentItem: StoredAppointment | undefined;
+
+    const demoItem = demoMode
+      ? Array.from(appointmentsStore.values()).find((a) => a.id === id || a.tracking_id === id.toUpperCase())
+      : undefined;
+
+    if (demoItem) {
+      // Solo datos de demostración locales: nunca en producción
+      demoItem.status = status;
+      if (parsedFinalPrice !== undefined) demoItem.estimated_price_max = parsedFinalPrice;
+      appointmentItem = demoItem;
+    } else {
+      if (!isUuid && !isTracking) {
+        return NextResponse.json({ error: "No se encontró la cita solicitada." }, { status: 404 });
+      }
+
+      const updatePayload: Record<string, unknown> = { status };
+      if (status === "LISTO" && parsedFinalPrice !== undefined) {
+        updatePayload.estimated_price_max = parsedFinalPrice;
+      }
+
+      let updatedRow: Record<string, unknown> | null = null;
+      let dbError: unknown = null;
       try {
         const supabase = getSupabaseServer();
-        const updatePayload: Record<string, unknown> = { status };
-        if (status === "LISTO" && parsedFinalPrice !== undefined) {
-          updatePayload.estimated_price_max = parsedFinalPrice;
-        }
-
-        const query = supabase
+        const result = await supabase
           .from("appointments")
           .update(updatePayload)
           .eq(isUuid ? "id" : "tracking_id", isUuid ? id : id.toUpperCase())
@@ -111,31 +123,24 @@ export async function PATCH(
             client:clients(name, phone)
           `)
           .maybeSingle();
-
-        const { data: updatedRow, error: dbError } = await query;
-        if (dbError) {
-          console.warn("Aviso: Supabase update devolvió error:", dbError.message);
-        } else if (updatedRow) {
-          appointmentItem = mapDbRowToStoredAppointment(updatedRow);
-        }
+        updatedRow = result.data;
+        dbError = result.error;
       } catch (err) {
-        console.warn("Aviso: Supabase update falló, manteniendo consistencia en store:", err);
+        dbError = err;
       }
-    }
 
-    if (!appointmentItem) {
-      return NextResponse.json(
-        { error: "No se encontró la cita solicitada." },
-        { status: 404 }
-      );
+      if (dbError) {
+        console.warn("Aviso: no se pudo actualizar la cita en Supabase.");
+        return NextResponse.json(
+          { error: "No se pudo actualizar la cita. Intentá nuevamente." },
+          { status: 503 }
+        );
+      }
+      if (!updatedRow) {
+        return NextResponse.json({ error: "No se encontró la cita solicitada." }, { status: 404 });
+      }
+      appointmentItem = mapDbRowToStoredAppointment(updatedRow);
     }
-
-    // Sincronizar store en memoria
-    appointmentItem.status = status;
-    if (parsedFinalPrice !== undefined) {
-      appointmentItem.estimated_price_max = parsedFinalPrice;
-    }
-    appointmentsStore.set(appointmentItem.tracking_id, appointmentItem);
 
     // Notificación automática si el estado pasa a "LISTO"
     let whatsappResult = null;
