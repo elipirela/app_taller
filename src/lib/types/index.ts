@@ -97,28 +97,77 @@ export interface CompleteBookingPayload {
 }
 
 // ==========================================
-// Zod Validations
+// Zod Validations (Shared Client & Server)
 // ==========================================
 export const VehicleSchema = z.object({
-  brand: z.string().min(2, "Introduce la marca del vehículo"),
-  model: z.string().min(1, "Introduce el modelo"),
+  brand: z
+    .string()
+    .trim()
+    .min(2, "Introduce la marca del vehículo")
+    .max(100, "Máximo 100 caracteres"),
+  model: z
+    .string()
+    .trim()
+    .min(1, "Introduce el modelo")
+    .max(100, "Máximo 100 caracteres"),
   year: z
     .number()
-    .min(1950, "Año no válido")
-    .max(2035, "Año no válido"),
+    .int("Año no válido")
+    .min(1900, "Año no válido")
+    .max(2100, "Año no válido"),
   plate: z
     .string()
-    .min(4, "Matrícula requerida")
-    .regex(/^[A-Z0-9\s-]{4,10}$/i, "Formato de matrícula no válido"),
+    .trim()
+    .toUpperCase()
+    .transform((value) => value.replace(/\s+/g, ""))
+    .pipe(
+      z
+        .string()
+        .min(4, "Matrícula requerida")
+        .regex(/^[A-Z0-9-]{4,16}$/, "Formato de matrícula no válido")
+    ),
 });
 
+export const ClientNameSchema = z
+  .string()
+  .trim()
+  .min(3, "El nombre completo es requerido")
+  .max(120, "Máximo 120 caracteres");
+
+export const ClientPhoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[\d ()-]{9,30}$/, "Formato de teléfono no válido");
+
+export const ClientEmailSchema = z
+  .union([z.literal(""), z.email("Email inválido").max(254)])
+  .optional();
+
+export const AppointmentDateSchema = z.iso.date("Selecciona una fecha válida");
+
+export const AppointmentTimeSchema = z
+  .string()
+  .regex(/^\d{2}:\d{2}$/, "Selecciona una hora válida");
+
 export const ContactSchema = z.object({
-  name: z.string().min(3, "El nombre completo es requerido"),
-  phone: z
-    .string()
-    .min(9, "Introduce un teléfono válido")
-    .regex(/^[+0-9\s-]{9,15}$/, "Formato de teléfono no válido"),
-  email: z.string().email("Email inválido").optional().or(z.literal("")),
-  date: z.string().min(1, "Selecciona una fecha"),
-  time: z.string().min(1, "Selecciona una hora"),
+  name: ClientNameSchema,
+  phone: ClientPhoneSchema,
+  email: ClientEmailSchema,
+  date: AppointmentDateSchema,
+  time: AppointmentTimeSchema,
+});
+
+export const BookingRequestSchema = z.object({
+  vehicle: VehicleSchema,
+  service: z.object({
+    serviceId: z.uuid("Servicio no válido"),
+  }),
+  booking: z.object({
+    clientName: ClientNameSchema,
+    clientPhone: ClientPhoneSchema,
+    clientEmail: ClientEmailSchema,
+    symptomDescription: z.string().trim().max(2000).optional(),
+    date: AppointmentDateSchema,
+    time: AppointmentTimeSchema,
+  }),
 });
